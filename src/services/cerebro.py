@@ -106,16 +106,20 @@ import re as _re
 REVISOR = (
     "Você é um revisor exigente. Analise o texto em relação ao pedido e responda EXATAMENTE neste formato:\n"
     "VEREDITO: APROVADO ou REPROVADO\n"
-    "FALHAS:\n- itens que não atendem ao pedido, estão incompletos, resumidos ou mal organizados (vazio se nenhum)\n"
-    "FATOS_A_CONFIRMAR:\n- afirmações específicas (datas, números, nomes, lançamentos, recursos) que o texto não sustenta "
-    "com o próprio pedido (vazio se nenhuma)\n"
-    "MELHORIAS:\n- pelo menos 2 sugestões concretas para o Groq aplicar (estrutura, profundidade, clareza, exemplos, ordem)\n"
+    "FALHAS:\n- itens que não atendem ao pedido, estão incompletos, resumidos, mal organizados ou com linguagem "
+    "difícil para o público (vazio se nenhum)\n"
+    "FATOS_A_CONFIRMAR:\n- datas, números, leis, nomes, fontes ou lançamentos que o texto não sustenta com o próprio "
+    "pedido. Qualquer 'Fonte:' ou citação de instituição sem pedido explícito é fato a confirmar (vazio se nenhum)\n"
+    "MELHORIAS:\n- pelo menos 2 sugestões concretas para o Groq aplicar (frases mais curtas, termos explicados, "
+    "estrutura, exemplos simples, ordem)\n"
     "Regras: REPROVADO se houver qualquer falha ou fato a confirmar. Não reescreva o texto. Não elogie."
 )
 
 GROQ_SISTEMA = (
-    "Você escreve textos completos e detalhados, em parágrafos reais, sem resumir. Não invente datas, números, nomes, "
-    "lançamentos nem recursos: se algo não for certo, escreva [a confirmar]. Não use markdown (sem #, sem **, sem ---)."
+    "Você escreve textos completos, em parágrafos reais e com linguagem simples: frases curtas, palavras do dia a dia, "
+    "e qualquer termo técnico explicado na mesma frase. Não use tom acadêmico nem frases longas com muitas orações. "
+    "Não invente datas, números, leis, nomes, fontes nem lançamentos: se não tiver certeza, escreva [a confirmar]. "
+    "Não coloque 'Fonte:' no final, a menos que a pessoa tenha dado a fonte. Não use markdown (sem #, sem **, sem ---)."
 )
 
 
