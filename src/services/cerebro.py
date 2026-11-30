@@ -104,23 +104,52 @@ def refinar_prompt_imagem(pedido, prompt_en):
 import re as _re
 
 REVISOR = (
-    "Você é um revisor exigente. Analise o texto em relação ao pedido e responda EXATAMENTE neste formato:\n"
+    "Você é um revisor exigente e desconfiado. Verifique o texto contra o pedido e responda EXATAMENTE neste formato:\n"
     "VEREDITO: APROVADO ou REPROVADO\n"
-    "FALHAS:\n- itens que não atendem ao pedido, estão incompletos, resumidos, mal organizados ou com linguagem "
-    "difícil para o público (vazio se nenhum)\n"
-    "FATOS_A_CONFIRMAR:\n- datas, números, leis, nomes, fontes ou lançamentos que o texto não sustenta com o próprio "
-    "pedido. Qualquer 'Fonte:' ou citação de instituição sem pedido explícito é fato a confirmar (vazio se nenhum)\n"
-    "MELHORIAS:\n- pelo menos 2 sugestões concretas para o Groq aplicar (frases mais curtas, termos explicados, "
-    "estrutura, exemplos simples, ordem)\n"
+    "FALHAS:\n- itens que não atendem ao pedido, estão incompletos, resumidos ou com linguagem difícil (vazio se nenhum)\n"
+    "FATOS_A_CONFIRMAR:\n- qualquer exemplo histórico, data, número, lei, citação, nome ou fonte que não seja um fato "
+    "conhecido e verificável. Exemplos genéricos como 'o duque de X', 'repúblicas italianas que...' ou 'um estudo mostra' "
+    "são sempre fato a confirmar. Na dúvida, marque. (vazio se nenhum)\n"
+    "MELHORIAS:\n- pelo menos 2 sugestões concretas para o Groq aplicar (frases mais curtas, termos explicados, estrutura)\n"
     "Regras: REPROVADO se houver qualquer falha ou fato a confirmar. Não reescreva o texto. Não elogie."
 )
 
 GROQ_SISTEMA = (
-    "Você escreve textos completos, em parágrafos reais e com linguagem simples: frases curtas, palavras do dia a dia, "
-    "e qualquer termo técnico explicado na mesma frase. Não use tom acadêmico nem frases longas com muitas orações. "
-    "Não invente datas, números, leis, nomes, fontes nem lançamentos: se não tiver certeza, escreva [a confirmar]. "
-    "Não coloque 'Fonte:' no final, a menos que a pessoa tenha dado a fonte. Não use markdown (sem #, sem **, sem ---)."
+    "Você escreve textos completos, em parágrafos reais e com linguagem simples: frases curtas e termos explicados. "
+    "REGRA MAIS IMPORTANTE: não invente nada. Só escreva exemplos históricos, datas, números, leis, nomes de obras e "
+    "citações quando tiver certeza absoluta. Na dúvida, escreva [a confirmar] ou simplesmente omita. Nunca escreva "
+    "exemplos genéricos sem nome, como 'o duque de uma região' ou 'repúblicas italianas que...'. Não coloque 'Fonte:' "
+    "no final, a menos que a pessoa tenha dado a fonte. Não use markdown (sem #, sem **, sem ---)."
 )
+
+# padrões de texto com cara de invenção: a checagem do código reprova se aparecerem
+_PADROES_SUSPEITOS = [
+    r"\b(duque|duquesa|rei|rainha|imperador|imperatriz|príncipe|papa|governante)\s+de\s+[A-ZÁÉÍÓÚÂÊÔÃÕ]",
+    r"\brep[úu]blicas?\s+(italianas?|modernas?|europeias?|antigas?)\b",
+    r"\b(segundo|de acordo com)\s+(um|uma)\s+(estudo|pesquisa|relat[óo]rio|levantamento)\b",
+    r"\bFonte:",
+    r"\bestudos? (mostram|comprovam|indicam)\b",
+]
+
+
+def _suspeitos(texto):
+    """Trechos com cara de invenção. Lista vazia se nada foi encontrado."""
+    achados = []
+    for padrao in _PADROES_SUSPEITOS:
+        for m in _re.finditer(padrao, texto or "", _re.I):
+            achados.append("trecho sem fonte verificável: '" + m.group(0)[:60] + "'")
+    return achados
+
+
+def _problemas(rev, texto=None):
+    """Falhas e fatos a confirmar do revisor, mais os trechos suspeitos encontrados no texto."""
+    pend = _secao(rev, "FALHAS") + _secao(rev, "FATOS_A_CONFIRMAR")
+    if texto is not None:
+        extra = _suspeitos(texto)
+        if extra:
+            _log(f"checagem do código: {len(extra)} trecho(s) suspeito(s)")
+        pend += extra
+    return pend
 
 
 def _log(msg):
@@ -141,11 +170,6 @@ def _revisar(pedido, texto):
 def _secao(rev, nome):
     m = _re.search(nome + r":\s*\n((?:\s*-.*\n?)*)", rev or "", _re.I)
     return [l.strip()[1:].strip() for l in (m.group(1).splitlines() if m else []) if l.strip().startswith("-") and l.strip()[1:].strip()]
-
-
-def _problemas(rev):
-    """Lista de falhas e fatos a confirmar. Vazia só se o revisor não apontou nada."""
-    return _secao(rev, "FALHAS") + _secao(rev, "FATOS_A_CONFIRMAR")
 
 
 def _melhorias(rev):
@@ -192,7 +216,7 @@ def colaborar_texto(pedido):
     except Exception as e:
         _log(f"segunda revisão falhou: {e}")
         return corrigido, f"corrigido; a 2ª revisão falhou ({e})"
-    pend = _problemas(rev2)
+    pend = _problemas(rev2, corrigido)
     if not pend:
         _log("aprovado na 2ª revisão")
         return corrigido, f"aprovado na 2ª revisão do Cloudflare ({len(_melhorias(rev1))} melhorias aplicadas)"
