@@ -1054,6 +1054,9 @@ def criar_arquivo_colaborativo_tool(nome="", pedido="", formato="txt"):
     try:
         from src.services import arquivos, cerebro
         texto, relatorio = cerebro.colaborar_texto(pedido)
+        if not relatorio.startswith(("aprovado", "corrigido e aprovado")):
+            return _json({"ok": False, "criado": False, "motivo": relatorio,
+                          "orientacao": "Arquivo NÃO criado: a revisão não aprovou. Explique à pessoa, em linguagem simples, os pontos pendentes e ofereça criar uma versão só com os fatos confirmados."})
         info = arquivos.criar_arquivo(nome, texto, formato, "criar")
         info["revisao"] = relatorio
         return _json(info)

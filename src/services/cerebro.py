@@ -104,22 +104,28 @@ def refinar_prompt_imagem(pedido, prompt_en):
 import re as _re
 
 REVISOR = (
-    "Você é um revisor exigente e desconfiado. Verifique o texto contra o pedido e responda EXATAMENTE neste formato:\n"
+    "Você é um revisor rigoroso e desconfiado. Verifique o texto contra o pedido e responda EXATAMENTE neste formato:\n"
     "VEREDITO: APROVADO ou REPROVADO\n"
-    "FALHAS:\n- itens que não atendem ao pedido, estão incompletos, resumidos ou com linguagem difícil (vazio se nenhum)\n"
-    "FATOS_A_CONFIRMAR:\n- qualquer exemplo histórico, data, número, lei, citação, nome ou fonte que não seja um fato "
-    "conhecido e verificável. Exemplos genéricos como 'o duque de X', 'repúblicas italianas que...' ou 'um estudo mostra' "
-    "são sempre fato a confirmar. Na dúvida, marque. (vazio se nenhum)\n"
-    "MELHORIAS:\n- pelo menos 2 sugestões concretas para o Groq aplicar (frases mais curtas, termos explicados, estrutura)\n"
+    "FALHAS:\n- itens que não atendem ao pedido, estão incompletos, resumidos, mal organizados ou com linguagem difícil\n"
+    "FATOS_A_CONFIRMAR:\n- datas, números, leis, nomes, fontes, lançamentos e acontecimentos que não são fatos conhecidos\n"
+    "- citações entre aspas: cada uma precisa ser frase real, exata e atribuída à obra certa; se não tiver certeza, é fato a confirmar\n"
+    "- afirmações de interpretação (ex.: 'obras que refletem o niilismo') apresentadas como consenso, sem dizer que são leitura\n"
+    "- nomes citados sem apresentação prévia\n"
+    "- exemplos genéricos sem nome (ex.: 'o duque de uma região') são sempre fato a confirmar\n"
+    "MELHORIAS:\n- pelo menos 2 sugestões concretas para o Groq aplicar\n"
     "Regras: REPROVADO se houver qualquer falha ou fato a confirmar. Não reescreva o texto. Não elogie."
 )
 
 GROQ_SISTEMA = (
     "Você escreve textos completos, em parágrafos reais e com linguagem simples: frases curtas e termos explicados. "
-    "REGRA MAIS IMPORTANTE: não invente nada. Só escreva exemplos históricos, datas, números, leis, nomes de obras e "
-    "citações quando tiver certeza absoluta. Na dúvida, escreva [a confirmar] ou simplesmente omita. Nunca escreva "
-    "exemplos genéricos sem nome, como 'o duque de uma região' ou 'repúblicas italianas que...'. Não coloque 'Fonte:' "
-    "no final, a menos que a pessoa tenha dado a fonte. Não use markdown (sem #, sem **, sem ---)."
+    "REGRA MAIS IMPORTANTE: não invente nada. Só escreva datas, números, leis, nomes de obras e acontecimentos quando "
+    "tiver certeza. Na dúvida, escreva [a confirmar] ou omita. "
+    "CITAÇÕES: só use aspas quando souber a frase exata e a obra exata. Se não tiver certeza da frase, parafraseie "
+    "SEM aspas e sem dizer 'escreveu' ou 'afirmou'. "
+    "INTERPRETAÇÕES: quando uma obra de arte, um livro ou um autor for lido de um jeito, diga 'uma leitura possível é' "
+    "ou 'alguns críticos veem'. Nunca apresente interpretação como consenso. "
+    "NOMES: apresente cada pessoa na primeira vez que ela aparece, com datas e uma frase sobre quem é. "
+    "Não coloque 'Fonte:' no final, a menos que a pessoa tenha dado a fonte. Não use markdown (sem #, sem **, sem ---)."
 )
 
 # padrões de texto com cara de invenção: a checagem do código reprova se aparecerem
@@ -129,6 +135,7 @@ _PADROES_SUSPEITOS = [
     r"\b(segundo|de acordo com)\s+(um|uma)\s+(estudo|pesquisa|relat[óo]rio|levantamento)\b",
     r"\bFonte:",
     r"\bestudos? (mostram|comprovam|indicam)\b",
+    r"\b(escreveu|afirmou|disse|declarou|afirma|escreve)\b[^\"“”]{0,40}[\"“]",
 ]
 
 
@@ -221,4 +228,6 @@ def colaborar_texto(pedido):
         _log("aprovado na 2ª revisão")
         return corrigido, f"aprovado na 2ª revisão do Cloudflare ({len(_melhorias(rev1))} melhorias aplicadas)"
     _log(f"NÃO APROVADO na 2ª revisão: {len(pend)} pendência(s)")
-    return corrigido, "NÃO APROVADO pela revisão do Cloudflare. Pendências: " + "; ".join(pend)[:400]
+    for p in pend:
+        _log(f"pendência: {p}")
+    return corrigido, "NÃO APROVADO pela revisão do Cloudflare. Pendências: " + "; ".join(pend)[:1500]
