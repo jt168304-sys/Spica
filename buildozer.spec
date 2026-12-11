@@ -58,7 +58,7 @@ android.api = 33
 android.build_tools_version = 33.0.2
 android.ndk = 25b
 android.ndk_api = 24
-android.archs = arm64-v8a
+android.archs = arm64-v8a, x86_64
 android.allow_backup = True
 
 # 4. REMOVIDO: PROPERTY_SPECIAL_USE_FGS_SUBTYPE não é mais necessária — o serviço agora
