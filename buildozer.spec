@@ -49,7 +49,9 @@ android.minapi = 24
 android.api = 33
 # android.sdk = 33
 # O workflow instala a plataforma e os build-tools com setup-android no diretório
-# padrão do Buildozer, evitando que ele baixe um SDK vazio sem as plataformas.
+# padrão do Buildozer; desabilitar atualizações evita selecionar builds preview
+# mais novos que não estão disponíveis no sdkmanager do runner.
+android.skip_update = True
 android.build_tools_version = 33.0.2
 android.ndk = 25b
 android.ndk_api = 24
