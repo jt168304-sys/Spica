@@ -48,13 +48,8 @@ android.minapi = 24
 # "Requested API target 31 is not available".
 android.api = 33
 # android.sdk = 33
-# 8. ADICIONADO: aponta pro SDK Android JÁ PRÉ-INSTALADO no runner do GitHub
-# Actions, em vez de deixar o buildozer baixar um do zero — o SDK baixado do
-# zero vem completamente vazio (sem nenhuma plataforma instalada), e o p4a
-# 2024.1.21 não instala automaticamente a plataforma que falta (só dá erro
-# "Requested API target XX is not available"). O caminho abaixo é confirmado
-# pela variável ANDROID_SDK_ROOT que já vem definida nesse runner.
-# android.sdk_path = /usr/local/lib/android/sdk
+# O workflow instala a plataforma e os build-tools com setup-android no diretório
+# padrão do Buildozer, evitando que ele baixe um SDK vazio sem as plataformas.
 android.build_tools_version = 33.0.2
 android.ndk = 25b
 android.ndk_api = 24
