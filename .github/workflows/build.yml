@@ -35,14 +35,12 @@ jobs:
           python3 patch_p4a_manifest.py p4a-local
 
       - name: Compilar APK com Buildozer
-        env:
-          ANDROID_HOME: ""
-          ANDROID_SDK_ROOT: ""
         run: |
           buildozer android debug
 
       - name: Upload do APK
         uses: actions/upload-artifact@v4
         with:
-          name: Spica-APK
+          name: Spica-APK-Chromebook-x86_64
           path: bin/*.apk
+          if-no-files-found: error

@@ -79,7 +79,7 @@ assets/
 
 ## Build
 
-O APK é gerado pelo GitHub Actions (`.github/workflows/build.yml`), com Buildozer e python-for-android. Basta dar push na `main` ou disparar manualmente pela aba Actions. O build **depende do passo que prepara o p4a** (veja acima), então não rode o `buildozer` local sem ele.
+O APK é gerado pelo GitHub Actions (`.github/workflows/build.yml`), com Buildozer e python-for-android. O build inclui `arm64-v8a` e `x86_64`, incluindo o Chromebook Acer C731 com Android 9. Basta dar push na `main` ou disparar manualmente pela aba Actions. Para baixar, abra a execução concluída e baixe o artefato `Spica-APK-Chromebook-x86_64` (o GitHub entrega um ZIP com o APK). O build **depende do passo que prepara o p4a** (veja acima), então não rode o `buildozer` local sem ele.
 
 ## Configuração
 
