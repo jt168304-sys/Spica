@@ -27,12 +27,14 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-33 build-tools;33.0.2'
 
-      - name: Ajustar caminho do sdkmanager para o Buildozer
+      - name: Ajustar ferramentas SDK legadas para o Buildozer
         run: |
-          sdkmanager="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
-          test -n "$sdkmanager"
           mkdir -p "$ANDROID_HOME/tools/bin"
-          ln -sf "$sdkmanager" "$ANDROID_HOME/tools/bin/sdkmanager"
+          for tool in sdkmanager avdmanager; do
+            binary="$(find "$ANDROID_HOME/cmdline-tools" -type f -name "$tool" -print -quit)"
+            test -n "$binary"
+            ln -sf "$binary" "$ANDROID_HOME/tools/bin/$tool"
+          done
 
       - name: Instalar dependências de sistema
         run: |
