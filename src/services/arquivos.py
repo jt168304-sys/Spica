@@ -4,7 +4,7 @@ import re
 # e a Spica lê com a ferramenta ler_arquivo. A memória (banco) continua privada no app.
 import os
 
-PASTAS = ("textos", "imagens")
+PASTAS = ("textos", "imagens", "videos")
 
 
 def raiz():

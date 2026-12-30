@@ -14,6 +14,10 @@ RECEPTOR = (
     '        </intent-filter>\n'
     '    </receiver>\n'
 )
+ATIVIDADE_VIDEO = (
+    '    <activity android:name="com.spica.spica.SpicaVideoActivity" '
+    'android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>\n'
+)
 
 alterados = 0
 receptor_ok = 0
@@ -25,6 +29,8 @@ for tpl in raiz.rglob("AndroidManifest.tmpl.xml"):
     if "SpicaLembreteReceiver" not in novo and "</application>" in novo:
         novo = novo.replace("</application>", RECEPTOR + "</application>", 1)
         receptor_ok += 1
+    if "SpicaVideoActivity" not in novo and "</application>" in novo:
+        novo = novo.replace("</application>", ATIVIDADE_VIDEO + "</application>", 1)
     if novo != txt:
         tpl.write_text(novo, encoding="utf-8")
         print(f"[patch] OK: {tpl}")

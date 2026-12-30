@@ -332,7 +332,8 @@ class SettingsScreen(MDScreen):
         card.add_widget(self._titulo("Chaves das IAs"))
         card.add_widget(self._descricao(
             f"Groq (conversa): {'configurada' if groq_ok else 'pendente'}\n"
-            f"Cloudflare (imagens e revisão): {'configurado' if cf_ok else 'pendente'}", dp(44)))
+            f"Cloudflare (imagens, revisão e vídeos): {'configurado' if cf_ok else 'pendente'}\n"
+            "Vídeos: 5 s, 480p; a API pode cobrar.", dp(64)))
         btn = MDRaisedButton(text="Configurar APIs", size_hint_y=None, height=dp(40),
                              on_release=lambda x: self._dialogo_apis())
         self._botao_principal(btn)

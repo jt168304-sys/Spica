@@ -5,6 +5,7 @@ import datetime
 import os
 import re
 import time
+import urllib.parse
 
 
 def _jnius():
@@ -140,3 +141,62 @@ def preparar_mensagem(texto):
     titulo = j.cast("java.lang.CharSequence", j.autoclass("java.lang.String")("Enviar com"))
     _iniciar(Intent.createChooser(intent, titulo))
     return {"ok": True, "resultado": "as opções de envio foram abertas com o texto; você escolhe o app e envia"}
+
+
+def preparar_sms(destinatario, texto):
+    """Abre o app de SMS com destinatário e texto; nunca envia sem a pessoa tocar em Enviar."""
+    numero = re.sub(r"[\s().-]", "", str(destinatario or ""))
+    if not re.fullmatch(r"\+?[0-9]{6,20}", numero):
+        return {"ok": False, "erro": "não reconheci o número de telefone"}
+    corpo = (texto or "").strip()
+    if not corpo:
+        return {"ok": False, "erro": "o texto da mensagem está vazio"}
+    j = _jnius()
+    Intent = j.autoclass("android.content.Intent")
+    Uri = j.autoclass("android.net.Uri")
+    intent = Intent(Intent.ACTION_SENDTO)
+    intent.setData(Uri.parse("smsto:" + urllib.parse.quote(numero, safe="+")))
+    intent.putExtra("sms_body", corpo[:2000])
+    _iniciar(intent)
+    return {"ok": True, "resultado": "o app de SMS foi aberto com o texto pronto; confira e toque em Enviar"}
+
+
+_CONFIGURACOES = {
+    "wifi": "android.settings.WIFI_SETTINGS",
+    "wi-fi": "android.settings.WIFI_SETTINGS",
+    "bluetooth": "android.settings.BLUETOOTH_SETTINGS",
+    "som": "android.settings.SOUND_SETTINGS",
+    "áudio": "android.settings.SOUND_SETTINGS",
+    "tela": "android.settings.DISPLAY_SETTINGS",
+    "bateria": "android.settings.BATTERY_SAVER_SETTINGS",
+    "notificações": "android.settings.APP_NOTIFICATION_SETTINGS",
+    "aplicativos": "android.settings.APPLICATION_SETTINGS",
+    "armazenamento": "android.settings.INTERNAL_STORAGE_SETTINGS",
+    "internet": "android.settings.WIRELESS_SETTINGS",
+}
+
+
+def abrir_configuracao(nome):
+    chave = str(nome or "").strip().lower()
+    acao = _CONFIGURACOES.get(chave)
+    if not acao:
+        return {"ok": False, "erro": "configuração não reconhecida"}
+    _iniciar(_montar(acao))
+    return {"ok": True, "resultado": f"abri as configurações de {chave}; faça a alteração na tela do Android"}
+
+
+def nivel_bateria():
+    """Lê a porcentagem informada pelo sistema Android sem acessar dados pessoais."""
+    j = _jnius()
+    Intent = j.autoclass("android.content.Intent")
+    Filter = j.autoclass("android.content.IntentFilter")
+    intent = _ctx().registerReceiver(None, Filter(Intent.ACTION_BATTERY_CHANGED))
+    if intent is None:
+        return {"ok": False, "erro": "o Android não informou o nível da bateria"}
+    nivel = intent.getIntExtra("level", -1)
+    escala = intent.getIntExtra("scale", -1)
+    if nivel < 0 or escala <= 0:
+        return {"ok": False, "erro": "o Android retornou um nível de bateria inválido"}
+    porcentagem = round(nivel * 100 / escala)
+    carregando = intent.getIntExtra("status", 0) in (2, 5)
+    return {"ok": True, "porcentagem": porcentagem, "carregando": carregando}

@@ -55,12 +55,13 @@ from src.services.tts_service import TtsService
 # ── Bolha de mensagem — MDCard atualizado para MD3 ───────────────────────────
 class Bolha(MDBoxLayout):
     def __init__(self, texto, autor, animar=False, ao_terminar_anim=None, imagem=None,
-                 ao_passo_anim=None, **kwargs):
+                 ao_passo_anim=None, video=None, **kwargs):
         super().__init__(**kwargs)
         self.orientation = "horizontal"
         self.size_hint_y = None
         self.padding = [dp(4), dp(2)]
         self._texto = texto
+        self._video = video
         self._finalizar_anim = None
         e_usuario = (autor == "usuario")
 
@@ -100,27 +101,47 @@ class Bolha(MDBoxLayout):
                 card.add_widget(img)
             except Exception as e:
                 print(f"[Spica] miniatura: {e}")
+        if video:
+            card.add_widget(MDLabel(
+                text="Vídeo criado pela Spica",
+                size_hint_y=None, height=dp(28), font_style="Body2",
+                theme_text_color="Custom", text_color=T.CREME,
+            ))
         if texto:                       # imagem sem texto: só a foto, sem legenda
             card.add_widget(label)
 
         if not e_usuario:
-            if imagem:      # imagem da Spica: o botão ao lado salva na galeria
+            if video:
+                btn = MDIconButton(
+                    icon="play-circle", size_hint=(None, None), size=(dp(32), dp(32)),
+                    on_release=lambda x: self._abrir_video(video),
+                )
+                btn_sec = MDIconButton(
+                    icon="download", size_hint=(None, None), size=(dp(32), dp(32)),
+                    on_release=lambda x: self._salvar_video(video),
+                )
+            elif imagem:      # imagem da Spica: o botão ao lado salva na galeria
                 btn = MDIconButton(
                     icon="download", size_hint=(None, None), size=(dp(32), dp(32)),
                     on_release=lambda x: self._salvar_na_galeria(imagem),
                 )
+                btn_sec = None
             else:
                 btn = MDIconButton(
                     icon="content-copy",
                     size_hint=(None, None), size=(dp(32), dp(32)),
                     on_release=lambda x: self._copiar(),
                 )
+                btn_sec = None
             T.icone(btn)
             col = MDBoxLayout(
                 orientation="vertical", size_hint_x=0.18,
                 padding=[0, dp(4), 0, 0]
             )
             col.add_widget(btn)
+            if btn_sec:
+                T.icone(btn_sec)
+                col.add_widget(btn_sec)
             col.add_widget(MDBoxLayout(size_hint_y=1))
             self.add_widget(card)
             self.add_widget(col)
@@ -206,6 +227,54 @@ class Bolha(MDBoxLayout):
             except Exception as e2:
                 print(f"[Spica] salvar imagem (insertImage): {e2}")
                 aviso = "Não consegui salvar a imagem"
+        try:
+            from kivymd.toast import toast
+            toast(aviso)
+        except Exception:
+            pass
+
+    def _abrir_video(self, caminho):
+        try:
+            from jnius import autoclass
+            ctx = autoclass("org.kivy.android.PythonActivity").mActivity
+            intent = autoclass("android.content.Intent")()
+            intent.setClassName(ctx, "com.spica.spica.SpicaVideoActivity")
+            intent.putExtra("path", caminho)
+            ctx.startActivity(intent)
+        except Exception as e:
+            print(f"[Spica] abrir vídeo: {e}")
+            try:
+                from kivymd.toast import toast
+                toast("Não consegui abrir o vídeo neste aparelho")
+            except Exception:
+                pass
+
+    def _salvar_video(self, caminho):
+        aviso = "Vídeo salvo em Filmes/Spica"
+        try:
+            from jnius import autoclass
+            ctx = autoclass("org.kivy.android.PythonActivity").mActivity
+            resolver = ctx.getContentResolver()
+            Media = autoclass("android.provider.MediaStore$Video$Media")
+            Valores = autoclass("android.content.ContentValues")
+            Colunas = autoclass("android.provider.MediaStore$MediaColumns")
+            v = Valores()
+            v.put(Colunas.DISPLAY_NAME, os.path.basename(caminho))
+            v.put(Colunas.MIME_TYPE, "video/mp4")
+            v.put(Colunas.RELATIVE_PATH, "Movies/Spica")
+            v.put(Colunas.IS_PENDING, 1)
+            uri = resolver.insert(Media.EXTERNAL_CONTENT_URI, v)
+            saida = resolver.openOutputStream(uri)
+            entrada = autoclass("java.io.FileInputStream")(caminho)
+            autoclass("android.os.FileUtils").copy(entrada, saida)
+            entrada.close()
+            saida.close()
+            final = Valores()
+            final.put(Colunas.IS_PENDING, 0)
+            resolver.update(uri, final, None, None)
+        except Exception as e:
+            print(f"[Spica] salvar vídeo: {e}")
+            aviso = "Não consegui salvar o vídeo na galeria"
         try:
             from kivymd.toast import toast
             toast(aviso)
@@ -458,9 +527,6 @@ class ChatScreen(MDScreen):
             self._spica(texto or "Nao ouvi. Tente novamente.")
             return
         from src.services.groq_service import GroqService
-        if not GroqService.get_instance().disponivel:
-            self._spica("Configure sua chave Groq.")
-            return
         self._interromper_resposta()
         self._usuario(f"{texto}")
         self._aguardando = True
@@ -520,7 +586,7 @@ class ChatScreen(MDScreen):
         if GroqService.get_instance().disponivel:
             self._spica("Ola! Sou a Spica — fale, escreva ou envie imagens!")
         else:
-            self._spica("Ola! Sou a Spica\n\nVa em Configuracoes e insira sua chave Groq.")
+            self._spica("Estou sem a IA online, mas ainda faço cálculos, notas, alarmes, timers, consulto bateria e abro configurações. Para conversar e analisar imagens, preciso de internet e uma chave Groq.")
 
     def _sync_campo_nativo(self, dt):
         """Liga o campo nativo do Android sobre o campo do Kivy (teclado com corretor)."""
@@ -613,9 +679,6 @@ class ChatScreen(MDScreen):
             slog('[Spica/Trilha] 4 parou: texto vazio')
             return
         from src.services.groq_service import GroqService
-        if not GroqService.get_instance().disponivel:
-            self._spica("Sem API Key.")
-            return
         self._interromper_resposta()
         img = self._imagem_pendente
         self._usuario(texto, imagem=img)
@@ -682,22 +745,34 @@ class ChatScreen(MDScreen):
         self._rolar()
 
     _RE_IMAGEM = re.compile(r"\n?\[IMAGEM:([^\]]+)\]")
+    _RE_VIDEO = re.compile(r"\n?\[VIDEO:([^\]]+)\]")
 
     def _separar_imagens(self, texto):
         """Tira os marcadores [IMAGEM:caminho] do texto. Devolve (texto_limpo, [caminhos])."""
         imagens = [m for m in self._RE_IMAGEM.findall(texto or "") if os.path.exists(m)]
         return self._RE_IMAGEM.sub("", texto or "").strip(), imagens
 
+    def _separar_videos(self, texto):
+        videos = [m for m in self._RE_VIDEO.findall(texto or "") if os.path.isfile(m)]
+        return self._RE_VIDEO.sub("", texto or "").strip(), videos
+
     def _spica_imagem(self, caminho):
         self._msgs.add_widget(Bolha("", "spica", imagem=caminho))
         self._rolar()
 
+    def _spica_video(self, caminho):
+        self._msgs.add_widget(Bolha("", "spica", video=caminho))
+        self._rolar()
+
     def _mostrar_resposta(self, texto, falar_depois=None):
         texto, imagens = self._separar_imagens(texto)
+        texto, videos = self._separar_videos(texto)
         if texto:
             self._spica(texto)
         for img in imagens:
             self._spica_imagem(img)
+        for caminho in videos:
+            self._spica_video(caminho)
         return texto
 
     def _spica(self, t):

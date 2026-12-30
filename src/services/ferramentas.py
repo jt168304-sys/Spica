@@ -228,7 +228,40 @@ _MODELO_CF_PRINCIPAL = "@cf/black-forest-labs/flux-2-dev"     # qualidade (image
 _MODELO_CF_RESERVA = "@cf/black-forest-labs/flux-1-schnell"       # reserva mais barata se o principal recusar
 _LIMITE_PIXELS = 2_100_000
 _FORMATOS = {"quadrado": (1024, 1024), "retrato": (864, 1152), "paisagem": (1344, 768),
-             "wallpaper": (1536, 864), "celular": (864, 1536), "banner": (1536, 640)}
+             "wallpaper": (1536, 864), "celular": (864, 1536), "banner": (1536, 640),
+             "1:1": (1024, 1024), "4:3": (1200, 896), "3:4": (896, 1200),
+             "16:9": (1536, 864), "9:16": (864, 1536), "21:9": (1792, 768)}
+
+
+def _formato_do_pedido(texto):
+    t = (texto or "").lower()
+    if re.search(r"\b(9\s*:\s*16|story|stories|status do whatsapp|vertical|papel de parede do celular|fundo de tela do celular)\b", t):
+        return "9:16" if not re.search(r"\bwallpaper\b", t) else "celular"
+    if re.search(r"\b(21\s*:\s*9|ultrawide|ultra wide|cinemascope|cinematografico)\b", t):
+        return "21:9"
+    if re.search(r"\b(16\s*:\s*9|wallpaper|papel de parede|fundo de tela|paisagem|horizontal|youtube|thumbnail)\b", t):
+        return "16:9"
+    if re.search(r"\b(4\s*:\s*3)\b", t):
+        return "4:3"
+    if re.search(r"\b(3\s*:\s*4)\b", t):
+        return "3:4"
+    if re.search(r"\b(quadrado|1\s*:\s*1|instagram quadrado|post quadrado)\b", t):
+        return "quadrado"
+    return "quadrado"
+
+
+def _enquadramento_do_pedido(texto):
+    t = (texto or "").lower()
+    for nome, palavras in (
+        ("corpo inteiro", ("corpo inteiro", "corpo todo", "da cabeça aos pés", "full body")),
+        ("busto", ("busto", "retrato", "portrait", "do peito para cima")),
+        ("rosto", ("rosto", "close-up", "close up", "só o rosto", "face")),
+        ("cena", ("cena ampla", "plano geral", "wide shot", "paisagem")),
+        ("detalhe", ("detalhe", "macro", "close")),
+    ):
+        if any(p in t for p in palavras):
+            return nome
+    return ""
 
 
 def _tamanho(largura=None, altura=None, formato=""):
@@ -492,6 +525,9 @@ def gerar_imagem(assunto=None, acao=None, enquadramento=None, estilo=None, luz=N
             base_texto = _ULTIMO["assunto"]      # mantém a aparência exata da imagem anterior
         if not base_texto:
             return _json({"erro": "faltou descrever o que desenhar"})
+        pedido_original = _PEDIDO["t"]
+        formato = formato or _formato_do_pedido(pedido_original)
+        enquadramento = enquadramento or _enquadramento_do_pedido(pedido_original)
         texto_total = " ".join(x or "" for x in (base_texto, acao, estilo, categoria, fundo)).lower()
         try:                       # mapa de masmorra/batalha com grade: o código acerta o que o modelo de imagem erra
             from src.services import mapa_rpg
@@ -558,6 +594,94 @@ def gerar_imagem(assunto=None, acao=None, enquadramento=None, estilo=None, luz=N
         return _json({"ok": True, "quantidade": feitas, "motor": motor, "aviso": aviso})
     except Exception as e:
         return _json({"erro": f"falha ao gerar imagem: {type(e).__name__}: {e}"})
+
+
+# -------------------------------------------------------------- gerar_video
+_VIDEOS = []
+_MAX_VIDEO_BYTES = 30 * 1024 * 1024
+_MODELO_VIDEO = "bytedance/seedance-1-pro-fast"
+
+
+def pegar_videos_gerados():
+    itens = list(_VIDEOS)
+    del _VIDEOS[:]
+    return itens
+
+
+def gerar_video(descricao="", proporcao="16:9", **_ignorados):
+    """Gera um vídeo silencioso curto; usa 480p/5s para limitar tempo e cobrança da API."""
+    prompt = (descricao or "").strip()
+    if not prompt:
+        return _json({"ok": False, "erro": "descreva o vídeo que você quer"})
+    formatos = {"16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "9:21"}
+    proporcao = (proporcao or "16:9").replace(" ", "")
+    if proporcao not in formatos:
+        return _json({"ok": False, "erro": "proporção não aceita; use 16:9, 9:16, 1:1, 4:3, 3:4, 21:9 ou 9:21"})
+    try:
+        from src.config.settings import Settings
+        cfg = Settings()
+        conta = (cfg.get("cf_account", "") or "").strip()
+        token = (cfg.get("cf_token", "") or "").strip()
+        if not conta or not token:
+            return _json({"ok": False, "erro": "configure a conta e o token Cloudflare em Configurações"})
+        import requests
+        endpoint = f"https://api.cloudflare.com/client/v4/accounts/{conta}/ai/run"
+        resposta = requests.post(
+            endpoint,
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json={"model": _MODELO_VIDEO,
+                  "input": {"prompt": prompt[:1800], "aspect_ratio": proporcao,
+                            "duration": 5, "resolution": "480p"}},
+            timeout=(15, 300),
+        )
+        if resposta.status_code != 200:
+            return _json({"ok": False, "erro": f"Cloudflare recusou a geração (HTTP {resposta.status_code}); confira o acesso ao modelo Seedance e a cota da conta"})
+        dados = resposta.json()
+        video_url = ((dados.get("result") or {}).get("video") or
+                     dados.get("video") or "")
+        parsed = urllib.parse.urlparse(video_url)
+        host = (parsed.hostname or "").lower()
+        hosts_validos = (".cloudflare.com", ".cloudflare.net", ".cloudflarestorage.com", ".r2.dev")
+        if parsed.scheme != "https" or parsed.username or not any(host.endswith(s) for s in hosts_validos):
+            return _json({"ok": False, "erro": "o Cloudflare devolveu um link de vídeo inválido"})
+        download = requests.get(video_url, stream=True, timeout=(15, 90))
+        download.raise_for_status()
+        tipo = (download.headers.get("Content-Type") or "").lower()
+        if tipo and "video/" not in tipo and "octet-stream" not in tipo:
+            return _json({"ok": False, "erro": "o link devolvido não contém um vídeo"})
+        tamanho = int(download.headers.get("Content-Length") or 0)
+        if tamanho > _MAX_VIDEO_BYTES:
+            return _json({"ok": False, "erro": "o vídeo passou do limite de 30 MB"})
+        from src.services import arquivos
+        destino = os.path.join(arquivos.pasta("videos"), time.strftime("spica_%Y%m%d_%H%M%S") + ".mp4")
+        temporario = destino + ".part"
+        total = 0
+        try:
+            with open(temporario, "wb") as arquivo:
+                for bloco in download.iter_content(chunk_size=64 * 1024):
+                    if not bloco:
+                        continue
+                    total += len(bloco)
+                    if total > _MAX_VIDEO_BYTES:
+                        raise ValueError("o vídeo passou do limite de 30 MB")
+                    arquivo.write(bloco)
+            if total < 1024:
+                raise ValueError("o arquivo recebido não parece ser um vídeo válido")
+            os.replace(temporario, destino)
+        except Exception:
+            try:
+                os.remove(temporario)
+            except OSError:
+                pass
+            raise
+        finally:
+            download.close()
+        _VIDEOS.append(destino)
+        return _json({"ok": True, "arquivo": os.path.basename(destino), "duracao_segundos": 5,
+                      "resolucao": "480p", "proporcao": proporcao,
+                      "aviso": "vídeo criado; aparece no chat. Geração de 5 segundos em 480p pode gerar cobrança na conta Cloudflare."})
+    except Exception as e:
+        return _json({"ok": False, "erro": f"falha ao gerar vídeo: {type(e).__name__}: {e}"})
 
 
 # ------------------------------------------------------------- consultar_anime (AniList)
@@ -866,6 +990,16 @@ FERRAMENTAS = [
             "formato": {"type": "string", "enum": ["quadrado", "retrato", "paisagem", "wallpaper", "celular", "banner"], "description": "formato pronto: wallpaper (16:9), celular (vertical), paisagem, retrato, banner ou quadrado (padrão)."}, "largura": {"type": "integer", "description": "largura em pixels, só se a pessoa pedir medidas exatas (múltiplo de 8)."}, "altura": {"type": "integer", "description": "altura em pixels, só se a pessoa pedir medidas exatas (múltiplo de 8)."}},
             "required": ["assunto"]}}},
     {"type": "function", "function": {
+        "name": "generate_video",
+        "description": ("Gera um vídeo silencioso de 5 segundos pela API Cloudflare Seedance e salva no aparelho. "
+                        "A geração pode ser cobrada na conta Cloudflare. Use somente quando a pessoa pedir vídeo; "
+                        "16:9 é o padrão quando não indicar proporção."),
+        "parameters": {"type": "object", "properties": {
+            "descricao": {"type": "string", "description": "Descrição visual em inglês, incluindo ação e movimento de câmera."},
+            "proporcao": {"type": "string", "enum": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "9:21"],
+                          "description": "Use 9:16 para vertical e 16:9 para paisagem."}},
+            "required": ["descricao"]}}},
+    {"type": "function", "function": {
         "name": "consultar_anime",
         "description": ("Dados oficiais do AniList sobre animes, mangás e personagens: episódios, status, nota, "
                         "estreia, próximo episódio e a temporada atual. Use ANTES da pesquisa na web para perguntas "
@@ -888,6 +1022,7 @@ FERRAMENTAS = [
 
 _FUNCOES = {"buscar_web": buscar_web, "ler_pagina": ler_pagina,
             "clima": clima, "calcular": calcular, "gerar_imagem": gerar_imagem, "generate_image": gerar_imagem,
+            "gerar_video": gerar_video, "generate_video": gerar_video,
             "consultar_anime": consultar_anime}
 
 
@@ -933,9 +1068,9 @@ def ler_arquivo_tool(pasta="textos", arquivo=""):
 FERRAMENTAS.extend([
     {"type": "function", "function": {
         "name": "listar_arquivos",
-        "description": "Lista os arquivos da pasta textos (seus .txt) ou imagens do app.",
+        "description": "Lista os arquivos guardados pela Spica nas pastas textos, imagens ou videos. Não percorre o armazenamento inteiro do celular.",
         "parameters": {"type": "object", "properties": {
-            "pasta": {"type": "string", "enum": ["textos", "imagens"]}}, "required": ["pasta"]}}},
+            "pasta": {"type": "string", "enum": ["textos", "imagens", "videos"]}}, "required": ["pasta"]}}},
     {"type": "function", "function": {
         "name": "ler_arquivo",
         "description": "Lê o conteúdo de um .txt ou .md da pasta textos. Use quando a pessoa citar um arquivo ou o assunto estiver lá. Nunca invente o conteúdo.",
@@ -983,6 +1118,18 @@ def preparar_mensagem_tool(texto=""):
     return _acao_tool("preparar_mensagem", texto=texto)
 
 
+def preparar_sms_tool(destinatario="", texto=""):
+    return _acao_tool("preparar_sms", destinatario=destinatario, texto=texto)
+
+
+def abrir_configuracao_tool(nome=""):
+    return _acao_tool("abrir_configuracao", nome=nome)
+
+
+def nivel_bateria_tool():
+    return _acao_tool("nivel_bateria")
+
+
 _SCHEMA_ACOES = [
     ("criar_lembrete", "Cria um lembrete no relógio do celular para um horário. Use quando a pessoa pedir 'me lembra às ...'. Não pede confirmação.",
      {"hora": {"type": "string", "description": "horário como 15:30 ou 15h"}, "mensagem": {"type": "string", "description": "o que lembrar"}}, ["hora", "mensagem"]),
@@ -995,6 +1142,14 @@ _SCHEMA_ACOES = [
      {"nome": {"type": "string", "description": "nome curto, sem extensão"}, "conteudo": {"type": "string"}}, ["nome", "conteudo"]),
     ("preparar_mensagem", "Abre as opções de envio do celular com um texto pronto. A pessoa escolhe o app e envia. Você nunca envia sozinha.",
      {"texto": {"type": "string"}}, ["texto"]),
+    ("preparar_sms", "Abre o aplicativo de SMS com destinatário e texto prontos. Nunca envia a mensagem: a pessoa confere e toca em Enviar.",
+     {"destinatario": {"type": "string", "description": "Número completo, incluindo DDD."},
+      "texto": {"type": "string"}}, ["destinatario", "texto"]),
+    ("abrir_configuracao", "Abre uma tela de configurações do Android para a pessoa decidir e fazer a alteração.",
+     {"nome": {"type": "string", "enum": ["wifi", "wi-fi", "bluetooth", "som", "áudio", "tela", "bateria",
+                                          "notificações", "aplicativos", "armazenamento", "internet"]}}, ["nome"]),
+    ("nivel_bateria", "Consulta a porcentagem da bateria e se o aparelho está carregando. Não lê outros dados do dispositivo.",
+     {}, []),
 ]
 for _nome, _desc, _props, _obrig in _SCHEMA_ACOES:
     FERRAMENTAS.append({"type": "function", "function": {"name": _nome, "description": _desc,
@@ -1005,6 +1160,9 @@ _FUNCOES["criar_timer"] = criar_timer_tool
 _FUNCOES["criar_evento"] = criar_evento_tool
 _FUNCOES["criar_texto"] = criar_texto_tool
 _FUNCOES["preparar_mensagem"] = preparar_mensagem_tool
+_FUNCOES["preparar_sms"] = preparar_sms_tool
+_FUNCOES["abrir_configuracao"] = abrir_configuracao_tool
+_FUNCOES["nivel_bateria"] = nivel_bateria_tool
 
 
 # ---- criar arquivos de verdade (txt, md, csv, json, html, pdf) e partes de textos grandes ----
