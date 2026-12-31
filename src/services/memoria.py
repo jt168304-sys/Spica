@@ -37,6 +37,9 @@ def _con():
                 "atualizado REAL, usos INTEGER DEFAULT 0)")
     con.execute("CREATE TABLE IF NOT EXISTS imagens (id INTEGER PRIMARY KEY, caminho TEXT, assunto TEXT, "
                 "prompt TEXT, criado REAL)")
+    colunas_imagens = {linha[1] for linha in con.execute("PRAGMA table_info(imagens)")}
+    if "observacao_visual" not in colunas_imagens:
+        con.execute("ALTER TABLE imagens ADD COLUMN observacao_visual TEXT DEFAULT ''")
     return con
 
 
@@ -154,11 +157,13 @@ def exportar():
 
 
 # ------------------------------------------------------------------ imagens
-def registrar_imagem(caminho, assunto, prompt):
+def registrar_imagem(caminho, assunto, prompt, observacao_visual=""):
     try:
         with _TRAVA, _con() as con:
-            con.execute("INSERT INTO imagens (caminho, assunto, prompt, criado) VALUES (?,?,?,?)",
-                        (caminho, assunto[:300], prompt[:600], time.time()))
+            con.execute(
+                "INSERT INTO imagens (caminho, assunto, prompt, criado, observacao_visual) VALUES (?,?,?,?,?)",
+                (caminho, assunto[:300], prompt[:600], time.time(), observacao_visual[:600]),
+            )
     except Exception as e:
         print(f"[Spica/Memoria] imagem: {e}")
 
@@ -166,8 +171,10 @@ def registrar_imagem(caminho, assunto, prompt):
 def ultima_imagem():
     try:
         with _TRAVA, _con() as con:
-            r = con.execute("SELECT caminho, assunto, prompt FROM imagens ORDER BY id DESC LIMIT 1").fetchone()
-        return {"caminho": r[0], "assunto": r[1], "prompt": r[2]} if r else None
+            r = con.execute(
+                "SELECT caminho, assunto, prompt, observacao_visual FROM imagens ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        return {"caminho": r[0], "assunto": r[1], "prompt": r[2], "observacao_visual": r[3] or ""} if r else None
     except Exception:
         return None
 

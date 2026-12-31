@@ -13,6 +13,7 @@ import random
 import re
 import time
 import urllib.parse
+import unicodedata
 
 from src.services.web_search import buscar_web
 
@@ -234,20 +235,26 @@ _FORMATOS = {"quadrado": (1024, 1024), "retrato": (864, 1152), "paisagem": (1344
 
 
 def _formato_do_pedido(texto):
-    t = (texto or "").lower()
-    if re.search(r"\b(9\s*:\s*16|story|stories|status do whatsapp|vertical|papel de parede do celular|fundo de tela do celular)\b", t):
-        return "9:16" if not re.search(r"\bwallpaper\b", t) else "celular"
-    if re.search(r"\b(21\s*:\s*9|ultrawide|ultra wide|cinemascope|cinematografico)\b", t):
+    t = unicodedata.normalize("NFD", (texto or "").lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    if re.search(r"\b(9\s*:\s*16|story|stories|status do whatsapp|vertical|formato celular|papel de parede do celular|fundo de tela do celular)\b", t):
+        return "9:16"
+    if re.search(r"\b(21\s*:\s*9|ultrawide|ultra wide|cinemascope)\b", t):
         return "21:9"
-    if re.search(r"\b(16\s*:\s*9|wallpaper|papel de parede|fundo de tela|paisagem|horizontal|youtube|thumbnail)\b", t):
+    if re.search(r"\b(16\s*:\s*9|wallpaper|papel de parede|fundo de tela|paisagem|horizontal|landscape|youtube|thumbnail)\b", t):
         return "16:9"
     if re.search(r"\b(4\s*:\s*3)\b", t):
         return "4:3"
-    if re.search(r"\b(3\s*:\s*4)\b", t):
+    if re.search(r"\b(3\s*:\s*4|retrato|portrait)\b", t):
         return "3:4"
     if re.search(r"\b(quadrado|1\s*:\s*1|instagram quadrado|post quadrado)\b", t):
         return "quadrado"
-    return "quadrado"
+    return None
+
+
+def _medidas_do_pedido(texto):
+    match = re.search(r"\b(\d{3,4})\s*(?:x|×|por)\s*(\d{3,4})\b", (texto or "").lower())
+    return (int(match.group(1)), int(match.group(2))) if match else (None, None)
 
 
 def _enquadramento_do_pedido(texto):
@@ -303,8 +310,8 @@ def _imagem_cloudflare(prompt, largura=1024, altura=1024):
     tentativas = [
         (_MODELO_CF_PRINCIPAL, {"prompt": prompt, "width": largura, "height": altura, "steps": 28}),
         (_MODELO_CF_PRINCIPAL, {"prompt": prompt, "width": largura, "height": altura}),
-        (_MODELO_CF_RESERVA, {"prompt": prompt, "steps": 8}),      # formato que já funcionou no teste
-        (_MODELO_CF_RESERVA, {"prompt": prompt}),
+        (_MODELO_CF_RESERVA, {"prompt": prompt, "width": largura, "height": altura, "steps": 8}),
+        (_MODELO_CF_RESERVA, {"prompt": prompt, "width": largura, "height": altura}),
     ]
     ultimo = ""
     for modelo, corpo in tentativas:
@@ -508,25 +515,89 @@ def montar_prompt_arte(assunto, acao="", enquadramento="", estilo="", luz="", fu
     return texto_final[:1800]
 
 
+def _analisar_imagem_gerada(caminho):
+    """Guarda uma descrição visual curta da imagem para dar continuidade a pedidos futuros."""
+    try:
+        import requests
+        from src.config.settings import Settings
+        chave = (Settings().get("api_key", "") or "").strip()
+        if not chave:
+            return ""
+        with open(caminho, "rb") as arquivo:
+            imagem = arquivo.read(3_000_001)
+        if len(imagem) > 3_000_000:
+            return ""
+        if imagem.startswith(b"\x89PNG"):
+            mime = "image/png"
+        elif imagem.startswith(b"RIFF") and imagem[8:12] == b"WEBP":
+            mime = "image/webp"
+        else:
+            mime = "image/jpeg"
+        dados = "data:" + mime + ";base64," + base64.b64encode(imagem).decode("ascii")
+        from src.services.groq_service import GroqService
+        resposta = requests.post(
+            GroqService.URL,
+            json={"model": GroqService.MODEL_VISAO, "max_tokens": 180, "temperature": 0.1,
+                  "messages": [{"role": "user", "content": [
+                      {"type": "text", "text": (
+                          "Describe only the visible image for visual continuity in a later image. "
+                          "In English, max 50 words. Report main subject, colors, shapes, composition, "
+                          "style and background. Do not invent details or add story."
+                      )},
+                      {"type": "image_url", "image_url": {"url": dados}},
+                  ]}]},
+            headers={"Authorization": f"Bearer {chave}"},
+            timeout=45,
+        )
+        if resposta.status_code != 200:
+            print(f"[Spica/Imagem] análise visual HTTP {resposta.status_code}")
+            return ""
+        observacao = resposta.json()["choices"][0]["message"].get("content", "").strip()
+        return observacao[:600]
+    except Exception as erro:
+        print(f"[Spica/Imagem] análise visual indisponível: {type(erro).__name__}: {erro}")
+        return ""
+
+
 def gerar_imagem(assunto=None, acao=None, enquadramento=None, estilo=None, luz=None,
                  fundo=None, formato=None, largura=None, altura=None, descricao=None, mesma_personagem=False, categoria=None, **_ignorados):
     try:
         base_texto = (assunto or descricao or "").strip()
-        sem_pessoas = bool(re.search(r"\bsem (a |o )?(personagem|pessoa|pessoas|gente|ninguem|ninguém)\b|no people|no characters", " ".join(x or "" for x in (assunto, descricao, acao)), re.I))
-        pede_mesma = bool(mesma_personagem) or bool(re.search(r"\b(mesma|mesmo|essa personagem|esse personagem|ela|ele|outra pose|outra cena|nova pose)\b", (acao or "" + " " + (descricao or "") + " " + (assunto or "")).lower()))
-        mesma_personagem = pede_mesma and not sem_pessoas and not re.search(r"\b(so|só|apenas|somente)\b", (assunto or "" + " " + (descricao or "")).lower())
-        if mesma_personagem and not _ULTIMO["assunto"]:     # depois de reiniciar o app, volta da memória
+        pedido_original = _PEDIDO["t"]
+        texto_completo = " ".join(x or "" for x in (pedido_original, assunto, descricao, acao))
+        sem_pessoas = bool(re.search(
+            r"\bsem (a |o )?(personagem|pessoa|pessoas|gente|ninguem|ninguém)\b|no people|no characters",
+            texto_completo, re.I,
+        ))
+        pede_mesma = bool(mesma_personagem) or bool(re.search(
+            r"\b(mesma personagem|mesmo personagem|mesma imagem|parecida com a anterior|"
+            r"parecido com a anterior|baseada na anterior|baseado na anterior|igual a anterior|"
+            r"parecida com a imagem anterior|parecido com a imagem anterior|inspirada na imagem anterior|"
+            r"usar como referencia a anterior|usa a imagem anterior como referencia|"
+            r"outra pose|outra cena|nova pose|continua a imagem)\b",
+            texto_completo.lower(),
+        ))
+        mesma_personagem = pede_mesma and not sem_pessoas
+        referencia_visual = ""
+        if mesma_personagem:
             try:
                 from src.services import memoria
-                _ULTIMO["assunto"] = (memoria.ultima_imagem() or {}).get("assunto", "")
-            except Exception:
-                pass
-        if mesma_personagem and _ULTIMO["assunto"]:
-            base_texto = _ULTIMO["assunto"]      # mantém a aparência exata da imagem anterior
+                anterior = memoria.ultima_imagem() or {}
+                observacao = anterior.get("observacao_visual", "")
+                caminho_anterior = anterior.get("caminho", "")
+                if not observacao and caminho_anterior and os.path.isfile(caminho_anterior):
+                    observacao = _analisar_imagem_gerada(caminho_anterior)
+                referencia_visual = observacao or anterior.get("prompt", "") or anterior.get("assunto", "")
+            except Exception as erro:
+                print(f"[Spica/Imagem] referência anterior indisponível: {erro}")
+            if not referencia_visual:
+                referencia_visual = _ULTIMO.get("observacao_visual") or _ULTIMO.get("assunto", "")
         if not base_texto:
             return _json({"erro": "faltou descrever o que desenhar"})
-        pedido_original = _PEDIDO["t"]
-        formato = formato or _formato_do_pedido(pedido_original)
+        formato = _formato_do_pedido(pedido_original) or formato or "quadrado"
+        medidas = _medidas_do_pedido(pedido_original)
+        if medidas[0] and medidas[1]:
+            largura, altura = medidas
         enquadramento = enquadramento or _enquadramento_do_pedido(pedido_original)
         texto_total = " ".join(x or "" for x in (base_texto, acao, estilo, categoria, fundo)).lower()
         try:                       # mapa de masmorra/batalha com grade: o código acerta o que o modelo de imagem erra
@@ -544,7 +615,15 @@ def gerar_imagem(assunto=None, acao=None, enquadramento=None, estilo=None, luz=N
             print(f"[Spica/Mapa] {e}")
         prompt = montar_prompt_arte(base_texto, acao or "", enquadramento or "", estilo or "",
                                     luz or "", fundo or "", categoria or "")
-        prompt = _cerebro_refinar_prompt(base_texto, prompt)
+        if referencia_visual:
+            prompt += ", preserve visual continuity with this previous image: " + referencia_visual[:600]
+        prompt += ", prioritize the user's requested subject and composition; do not replace them with a character design or add unrelated narrative elements"
+        prompt = _cerebro_refinar_prompt(pedido_original or base_texto, prompt)
+        if pedido_original:
+            prompt += ", exact user request: " + pedido_original[:400]
+        prompt += ", follow the requested subject and composition; do not add unrelated elements"
+        if not _pede_pessoas(pedido_original) and not _pede_anime(pedido_original):
+            prompt = _tirar_pessoas(prompt) + ", no people, no characters"
         quantidade = 1      # uma imagem por pedido (qualidade acima de variações)
         largura_px, altura_px = _tamanho(largura, altura, formato)
         feitas, motor, falhas = 0, "", []
@@ -569,10 +648,11 @@ def gerar_imagem(assunto=None, acao=None, enquadramento=None, estilo=None, luz=N
             with open(caminho, "wb") as arq:
                 arq.write(dados)
             _IMAGENS.append(caminho)
-            _ULTIMO["assunto"] = base_texto
+            observacao_visual = _analisar_imagem_gerada(caminho)
+            _ULTIMO.update({"assunto": base_texto, "observacao_visual": observacao_visual})
             try:
                 from src.services import memoria
-                memoria.registrar_imagem(caminho, base_texto, prompt)
+                memoria.registrar_imagem(caminho, base_texto, prompt, observacao_visual)
             except Exception:
                 pass
             feitas += 1
@@ -975,19 +1055,23 @@ FERRAMENTAS = [
             "required": ["cidade"]}}},
     {"type": "function", "function": {
         "name": "generate_image",
-        "description": "Cria imagens (arte anime/mangá). A imagem aparece sozinha no chat. Não edita imagens enviadas.",
+        "description": ("Cria a imagem que a pessoa pediu. Preserve o assunto, as cores e a composição centrais; "
+                        "não invente personagem, cenário ou elementos que não foram pedidos. Anime só quando "
+                        "a pessoa pedir anime. Para continuação, use a descrição visual da imagem anterior."),
         "parameters": {"type": "object", "properties": {
             "assunto": {"type": "string", "description": (
-                "EM INGLÊS: quem ou o que aparece, com aparência concreta. Ex.: 'a girl with long black hair "
-                "and amber eyes, green jacket, orange ribbon'.")},
-            "acao": {"type": "string", "description": "EM INGLÊS: pose ou ação simples. Ex.: 'standing, smiling softly'."},
+                "EM INGLÊS: traduza somente o assunto principal que a pessoa pediu. Não adicione uma pessoa "
+                "ou personagem se ela não pediu isso.")},
+            "acao": {"type": "string", "description": "EM INGLÊS: somente a ação ou composição solicitada."},
             "categoria": {"type": "string", "description": "tipo de imagem: anime (SÓ se pedirem anime, mangá ou personagem de anime), retrato, paisagem, mapa, logo, icone, objeto, interior, comida, criatura, pixel, fantasia, infantil, abstrato ou outro."},
             "enquadramento": {"type": "string", "description": "corpo inteiro, meio corpo, busto, rosto ou cena."},
             "estilo": {"type": "string", "description": "anime, manga (preto e branco), chibi, retro, fantasia, realista ou pixel."},
             "luz": {"type": "string", "description": "EM INGLÊS: iluminação e clima. Ex.: 'warm sunset light'."},
             "fundo": {"type": "string", "description": "EM INGLÊS: fundo. Prefira simples."},
-            "mesma_personagem": {"type": "boolean", "description": "true para outra pose, cena ou ângulo da MESMA personagem da imagem anterior (mantém a aparência)."},
-            "formato": {"type": "string", "enum": ["quadrado", "retrato", "paisagem", "wallpaper", "celular", "banner"], "description": "formato pronto: wallpaper (16:9), celular (vertical), paisagem, retrato, banner ou quadrado (padrão)."}, "largura": {"type": "integer", "description": "largura em pixels, só se a pessoa pedir medidas exatas (múltiplo de 8)."}, "altura": {"type": "integer", "description": "altura em pixels, só se a pessoa pedir medidas exatas (múltiplo de 8)."}},
+            "mesma_personagem": {"type": "boolean", "description": "true somente quando a pessoa pedir a mesma personagem ou continuidade visual da imagem anterior."},
+            "formato": {"type": "string", "enum": ["quadrado", "retrato", "paisagem", "wallpaper", "celular", "banner", "1:1", "3:4", "4:3", "9:16", "16:9", "21:9"], "description": "Formato pedido. A orientação escrita pela pessoa tem prioridade; se ela não especificar, use quadrado."},
+            "largura": {"type": "integer", "description": "Largura em pixels, só se a pessoa pedir medidas exatas."},
+            "altura": {"type": "integer", "description": "Altura em pixels, só se a pessoa pedir medidas exatas."}},
             "required": ["assunto"]}}},
     {"type": "function", "function": {
         "name": "generate_video",

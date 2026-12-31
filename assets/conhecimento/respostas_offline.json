@@ -1,0 +1,38 @@
+[
+  {
+    "correspondencias": ["oi", "ola", "oi spica", "ola spica", "eai", "e ai"],
+    "resposta": "Oi! Tô aqui. O que você quer fazer?"
+  },
+  {
+    "correspondencias": ["bom dia", "bom dia spica"],
+    "resposta": "Bom dia! Tô por aqui. Como posso te ajudar?"
+  },
+  {
+    "correspondencias": ["boa tarde", "boa tarde spica"],
+    "resposta": "Boa tarde! Tô por aqui. Como posso te ajudar?"
+  },
+  {
+    "correspondencias": ["boa noite", "boa noite spica"],
+    "resposta": "Boa noite! Tô por aqui. Como posso te ajudar?"
+  },
+  {
+    "correspondencias": ["tudo bem", "tudo bem spica", "como voce ta", "como voce esta", "como vai"],
+    "resposta": "Tô bem por aqui, valeu por perguntar. E você?"
+  },
+  {
+    "correspondencias": ["obrigado", "obrigada", "valeu", "muito obrigado", "muito obrigada"],
+    "resposta": "Imagina! Tô por aqui se precisar."
+  },
+  {
+    "correspondencias": ["quem e voce", "quem e voce spica", "o que e voce"],
+    "resposta": "Sou a Spica, uma assistente que roda no seu celular. Sem internet consigo responder algumas coisas básicas e fazer tarefas locais simples."
+  },
+  {
+    "correspondencias": ["o que voce consegue fazer sem internet", "o que da pra fazer offline", "ajuda offline", "ajuda"],
+    "resposta": "Sem internet consigo dizer hora, data e bateria, fazer contas, salvar e ler anotações, iniciar alarmes e timers, abrir algumas configurações e preparar um SMS para você revisar. Para conversa aberta, análise e criação de imagens, preciso de internet e das APIs configuradas."
+  },
+  {
+    "correspondencias": ["tchau", "ate mais", "falou", "ate logo"],
+    "resposta": "Até mais! Quando precisar, é só chamar."
+  }
+]

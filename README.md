@@ -18,7 +18,7 @@ Assistente virtual para Android, feita em Python com Kivy/KivyMD. Funciona como 
 - **Fala natural**: emojis e markdown são removidos do que é mostrado e falado, e os prompts pedem frases curtas, jeito de conversa e sem formalidade.
 - Sabe a data e a hora reais do aparelho a cada resposta.
 - Tema claro/escuro nas configurações.
-- **Ações locais sem internet**: hora, data, cálculos, notas, alarmes, timers, consulta da bateria e atalhos para configurações do Android. Conversa livre e análise de imagem continuam exigindo internet e chave Groq; o app não inclui um modelo de linguagem local.
+- **Ações locais sem internet**: hora, data, cálculos, notas, alarmes, timers, consulta da bateria, atalhos para configurações e respostas básicas de conversa carregadas de um arquivo local. Conversa livre e análise de imagem continuam exigindo internet e chave Groq; o app não inclui um modelo de linguagem local.
 - **SMS seguro**: pode abrir o app de mensagens com número e texto preenchidos, mas nunca envia por conta própria.
 - **Geração de vídeo**: Cloudflare Seedance cria clipes silenciosos de 5 segundos em 480p, com proporção horizontal ou vertical. Isso requer acesso ao modelo na conta Cloudflare e pode gerar cobrança; o vídeo é salvo dentro dos dados do app e pode ser aberto ou exportado para Filmes/Spica.
 
@@ -45,11 +45,13 @@ O diagnóstico completo está em `docs/android14-escuta-continua.md`.
 
 ### Ações locais e mídia
 
-Sem rede, comandos explícitos de hora, data, bateria, cálculo, anotação, timer, alarme e atalhos para configurações ainda podem funcionar. O reconhecimento de voz offline depende de o serviço de fala do Android ter o pacote de português instalado; a preferência offline não garante que todo aparelho faça transcrição sem rede. A escuta contínua pela bolha usa Whisper pela Groq e precisa de internet.
+Sem rede, comandos explícitos de hora, data, bateria, cálculo, anotação, timer, alarme e atalhos para configurações ainda podem funcionar. A Spica também responde cumprimentos e dúvidas básicas de ajuda usando uma pequena base local; isso não substitui conversa livre, que precisa de internet e da chave Groq. O reconhecimento de voz offline depende de o serviço de fala do Android ter o pacote de português instalado; a preferência offline não garante que todo aparelho faça transcrição sem rede. A escuta contínua pela bolha usa Whisper pela Groq e precisa de internet.
 
 A Spica só lê os arquivos de texto da pasta própria `textos`; ela não varre o armazenamento inteiro nem lê conversas/notificações de outros apps. Para mensagens, abre um rascunho e deixa o envio para você. Android não permite que um app comum ligue/desligue diretamente várias configurações protegidas; a Spica abre a tela oficial para você confirmar a alteração.
 
 Para vídeo, a conta Cloudflare precisa ter acesso ao modelo Seedance. A geração fica limitada a 5 segundos e 480p para reduzir custo. O preço e a disponibilidade são determinados pela Cloudflare e podem mudar; confira a cobrança da conta antes de usar.
+
+Na geração de imagens, a orientação explicitamente escrita pela pessoa prevalece sobre a sugerida pelo modelo; sem orientação, o padrão é quadrado. A Spica guarda uma descrição visual curta das imagens criadas para dar continuidade a pedidos futuros. Essa leitura usa a chave Groq configurada e, se ficar indisponível, a imagem ainda pode ser gerada sem a descrição visual.
 
 ### Estrutura
 

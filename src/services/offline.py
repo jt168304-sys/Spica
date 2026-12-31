@@ -1,6 +1,7 @@
 """Comandos locais determinísticos que continuam disponíveis sem rede ou chave de IA."""
 import datetime
 import json
+import os
 import re
 import unicodedata
 
@@ -23,6 +24,24 @@ def _expressao_calculavel(texto):
     ):
         expressao = re.sub(frase, operador, expressao)
     return expressao
+
+
+def _resposta_basica(normalizado):
+    caminho = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "..", "..", "assets", "conhecimento", "respostas_offline.json",
+    )
+    try:
+        with open(os.path.normpath(caminho), encoding="utf-8") as arquivo:
+            intents = json.load(arquivo)
+    except (OSError, ValueError) as erro:
+        print(f"[Spica/Offline] base de respostas indisponível: {erro}")
+        return None
+
+    for intent in intents:
+        if normalizado in intent.get("correspondencias", []):
+            return intent.get("resposta")
+    return None
 
 
 def executar_comando(texto):
@@ -157,4 +176,6 @@ def executar_comando(texto):
             except Exception as e:
                 return f"Não consegui abrir as configurações: {type(e).__name__}."
 
-    return None
+    basico = re.sub(r"[^\w\s]", " ", normalizado)
+    basico = re.sub(r"\s+", " ", basico).strip()
+    return _resposta_basica(basico)

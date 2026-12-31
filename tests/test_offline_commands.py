@@ -40,14 +40,89 @@ class OfflineCommandTests(unittest.TestCase):
     def test_freeform_chat_is_not_misclassified_as_an_offline_command(self):
         self.assertIsNone(offline.executar_comando("me conta uma história"))
 
+    def test_basic_greetings_and_help_work_without_ai(self):
+        self.assertIn("Tô aqui", offline.executar_comando("Oi, Spica!"))
+        self.assertIn("Sem internet", offline.executar_comando("o que dá pra fazer offline?"))
+
 
 class ImageFormatTests(unittest.TestCase):
-    def test_default_is_square_and_requested_aspect_ratios_are_preserved(self):
+    def test_default_is_square_and_requested_formats_are_detected(self):
         from src.services.ferramentas import _formato_do_pedido, _tamanho
 
-        self.assertEqual(_formato_do_pedido("desenha uma flor"), "quadrado")
+        self.assertIsNone(_formato_do_pedido("desenha uma flor"))
+        self.assertEqual(_tamanho(formato="quadrado"), (1024, 1024))
         self.assertEqual(_tamanho(formato=_formato_do_pedido("imagem vertical para story")), (864, 1536))
         self.assertEqual(_tamanho(formato="16:9"), (1536, 864))
+        self.assertEqual(_formato_do_pedido("uma imagem de cores variadas, formato retrato"), "3:4")
+
+    def test_requested_orientation_overrides_model_tool_argument(self):
+        import json
+        import tempfile
+        from src.services import ferramentas
+
+        with tempfile.TemporaryDirectory() as pasta:
+            ferramentas.definir_pedido("uma imagem abstrata de cores variadas em formato vertical")
+            ferramentas.pegar_imagens_geradas()
+            with patch.object(ferramentas, "_pasta_imagens", return_value=pasta), \
+                    patch.object(ferramentas, "_imagem_cloudflare", return_value=(b"fake-image", "")) as gerar, \
+                    patch.object(ferramentas, "_analisar_imagem_gerada", return_value=""), \
+                    patch.object(ferramentas, "_cerebro_refinar_prompt", side_effect=lambda pedido, prompt: prompt), \
+                    patch("src.services.memoria.registrar_imagem"):
+                resposta = json.loads(ferramentas.gerar_imagem(
+                    assunto="colorful abstract composition", categoria="anime", formato="quadrado",
+                ))
+
+            self.assertTrue(resposta["ok"])
+            gerar.assert_called_once()
+            self.assertEqual(gerar.call_args.args[1:], (864, 1536))
+            self.assertNotIn("anime", gerar.call_args.args[0].lower())
+            self.assertIn("no people, no characters", gerar.call_args.args[0])
+            ferramentas.pegar_imagens_geradas()
+
+    def test_follow_up_uses_saved_visual_description(self):
+        import json
+        import tempfile
+        from src.services import ferramentas
+
+        with tempfile.TemporaryDirectory() as pasta:
+            ferramentas.definir_pedido("faz uma imagem parecida com a imagem anterior")
+            ferramentas.pegar_imagens_geradas()
+            with patch.object(ferramentas, "_pasta_imagens", return_value=pasta), \
+                    patch.object(ferramentas, "_imagem_cloudflare", return_value=(b"fake-image", "")) as gerar, \
+                    patch.object(ferramentas, "_analisar_imagem_gerada", return_value=""), \
+                    patch.object(ferramentas, "_cerebro_refinar_prompt", side_effect=lambda pedido, prompt: prompt), \
+                    patch("src.services.memoria.ultima_imagem", return_value={
+                        "caminho": "", "assunto": "abstract color composition", "prompt": "",
+                        "observacao_visual": "blue and amber translucent ribbons on a black background",
+                    }), \
+                    patch("src.services.memoria.registrar_imagem"):
+                resposta = json.loads(ferramentas.gerar_imagem(
+                    assunto="abstract color composition", mesma_personagem=True,
+                ))
+
+            self.assertTrue(resposta["ok"])
+            self.assertIn("blue and amber translucent ribbons", gerar.call_args.args[0])
+            ferramentas.pegar_imagens_geradas()
+
+
+class ImageMemoryMigrationTests(unittest.TestCase):
+    def test_existing_image_database_migrates_with_empty_visual_description(self):
+        import os
+        import sqlite3
+        import tempfile
+        from src.services import memoria
+
+        with tempfile.TemporaryDirectory() as pasta:
+            with sqlite3.connect(os.path.join(pasta, "memoria.db")) as con:
+                con.execute(
+                    "CREATE TABLE imagens (id INTEGER PRIMARY KEY, caminho TEXT, assunto TEXT, prompt TEXT, criado REAL)"
+                )
+                con.execute("INSERT INTO imagens VALUES (1, 'old.jpg', 'old subject', 'old prompt', 1)")
+            with patch.object(memoria, "_pasta", return_value=pasta):
+                ultima = memoria.ultima_imagem()
+
+        self.assertEqual(ultima["observacao_visual"], "")
+        self.assertEqual(ultima["assunto"], "old subject")
 
 
 if __name__ == "__main__":
