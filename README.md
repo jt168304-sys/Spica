@@ -19,6 +19,7 @@ Assistente virtual para Android, feita em Python com Kivy/KivyMD. Funciona como 
 - Sabe a data e a hora reais do aparelho a cada resposta.
 - Tema claro/escuro nas configurações.
 - **Ações locais sem internet**: hora, data, cálculos, notas, alarmes, timers, consulta da bateria, atalhos para configurações e respostas básicas de conversa carregadas de um arquivo local. Conversa livre e análise de imagem continuam exigindo internet e chave Groq; o app não inclui um modelo de linguagem local.
+- **Personalização contínua**: o contexto inclui até seis trocas recentes, lembranças relevantes e preferências duradouras explícitas. A pessoa pode definir como quer ser chamada no papo normal e em situações sérias; o perfil fica em `perfil_usuario.json` na pasta do app. A extração automática de preferências usa uma chamada curta à Groq quando há uma afirmação pessoal explícita.
 - **SMS seguro**: pode abrir o app de mensagens com número e texto preenchidos, mas nunca envia por conta própria.
 - **Geração de vídeo**: Cloudflare Seedance cria clipes silenciosos de 5 segundos em 480p, com proporção horizontal ou vertical. Isso requer acesso ao modelo na conta Cloudflare e pode gerar cobrança; o vídeo é salvo dentro dos dados do app e pode ser aberto ou exportado para Filmes/Spica.
 
@@ -46,6 +47,8 @@ O diagnóstico completo está em `docs/android14-escuta-continua.md`.
 ### Ações locais e mídia
 
 Sem rede, comandos explícitos de hora, data, bateria, cálculo, anotação, timer, alarme e atalhos para configurações ainda podem funcionar. A Spica também responde cumprimentos e dúvidas básicas de ajuda usando uma pequena base local; isso não substitui conversa livre, que precisa de internet e da chave Groq. O reconhecimento de voz offline depende de o serviço de fala do Android ter o pacote de português instalado; a preferência offline não garante que todo aparelho faça transcrição sem rede. A escuta contínua pela bolha usa Whisper pela Groq e precisa de internet.
+
+As preferências e lembranças ficam no aparelho. A extração automática de preferências explícitas depende da Groq e roda no máximo uma vez a cada 90 segundos; senhas, documentos, saúde, dinheiro e endereço são excluídos. Também é possível ensinar a Spica diretamente: “me chama de ...” ou “quando for algo sério, me chama de ...”.
 
 A Spica só lê os arquivos de texto da pasta própria `textos`; ela não varre o armazenamento inteiro nem lê conversas/notificações de outros apps. Para mensagens, abre um rascunho e deixa o envio para você. Android não permite que um app comum ligue/desligue diretamente várias configurações protegidas; a Spica abre a tela oficial para você confirmar a alteração.
 

@@ -22,7 +22,7 @@ FUNCIONA_HOJE = [
     ("Vídeos", "\"Cria um vídeo vertical de ...\". Gera 5 segundos silenciosos em 480p com Cloudflare Seedance; o botão de baixar salva em Filmes/Spica. A API pode cobrar."),
     ("Mapas de RPG", "\"Faz um mapa de masmorra com 6 salas\". Sai numerado e pronto para usar."),
     ("Anime e mangá", "\"Quando sai a próxima temporada de ...?\" e \"Quem é o personagem ...?\". Consulta o AniList."),
-    ("Memória", "\"Lembra que eu gosto de café sem açúcar\". Para ver o que ela guardou: \"o que você sabe sobre mim?\". Para apagar: \"esquece ...\"."),
+    ("Memória e jeito de conversar", "\"Lembra que eu gosto de café sem açúcar\". A Spica usa lembranças relevantes e preferências duradouras explícitas; também considera as últimas conversas. Você pode dizer \"me chama de ...\" ou \"quando for algo sério, me chama de ...\". O perfil fica salvo no aparelho."),
     ("Cofre de histórias e piadas", "\"Guarda essa piada: ...\". Depois: \"traz aquela piada sobre ...\". Para ver tudo: \"o que tem no meu cofre?\"."),
     ("Arquivos de texto", "Coloque seus .txt na pasta textos (em Android/data/com.spica.spica/files). Depois pergunte: \"o que tem no meu arquivo notas?\"."),
     ("Ver a imagem enviada", "Mande uma foto pelo ícone de imagem e pergunte o que quiser sobre ela."),

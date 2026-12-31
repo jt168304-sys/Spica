@@ -125,5 +125,49 @@ class ImageMemoryMigrationTests(unittest.TestCase):
         self.assertEqual(ultima["assunto"], "old subject")
 
 
+class UserProfileTests(unittest.TestCase):
+    def test_serious_name_preference_is_saved_and_added_to_prompt(self):
+        import os
+        import tempfile
+        from src.services import memoria
+
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = os.path.join(pasta, "perfil_usuario.json")
+            with patch.object(memoria, "_caminho_perfil", return_value=caminho), \
+                    patch.object(memoria, "_pasta", return_value=pasta):
+                resposta = memoria.tratar_comando("Quando for algo mais sério, me chama de Nome Formal")
+                bloco = memoria.bloco_prompt("oi")
+
+            self.assertIn("Nome Formal", resposta)
+            self.assertIn("Yui", bloco)
+            self.assertIn("Nome Formal", bloco)
+            self.assertIn("tom natural", bloco)
+
+    def test_user_can_explicitly_correct_casual_name(self):
+        import os
+        import tempfile
+        from src.services import memoria
+
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = os.path.join(pasta, "perfil_usuario.json")
+            with patch.object(memoria, "_caminho_perfil", return_value=caminho):
+                self.assertIn("Combinado", memoria.tratar_comando("me chama de Yui"))
+                self.assertEqual(memoria.perfil_usuario()["nome_casual"], "Yui")
+
+    def test_forgetting_everything_also_removes_private_profile(self):
+        import os
+        import tempfile
+        from src.services import memoria
+
+        with tempfile.TemporaryDirectory() as pasta:
+            caminho = os.path.join(pasta, "perfil_usuario.json")
+            with open(caminho, "w", encoding="utf-8") as arquivo:
+                arquivo.write("{}")
+            with patch.object(memoria, "_caminho_perfil", return_value=caminho), \
+                    patch.object(memoria, "_pasta", return_value=pasta):
+                memoria.apagar_tudo()
+            self.assertFalse(os.path.exists(caminho))
+
+
 if __name__ == "__main__":
     unittest.main()

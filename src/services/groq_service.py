@@ -13,9 +13,8 @@ import time
 import json
 import random
 
-# Extracao automatica de memoria faz uma chamada extra ao Groq a cada conversa.
-# Desligada para poupar a cota. Os comandos 'lembra que' e 'esquece' continuam funcionando.
-EXTRAIR_MEMORIA_AUTO = False
+# Extrai preferências duradouras explícitas em segundo plano, no máximo uma vez a cada 90 segundos.
+EXTRAIR_MEMORIA_AUTO = True
 try:
     from src.services import cofre as _cofre
 except Exception as _e_cofre:
@@ -242,7 +241,7 @@ class GroqService:
         self._historico: List[Dict] = self.storage.get("historico_conversa", [])
         self._cache_imagens = {}
         self.MAX_HISTORICO = 300
-        self.WINDOW_API = 6
+        self.WINDOW_API = 12
         # ATUALIZADO: 35s era curto demais pro groq/compound, que pode fazer
         # até 10 chamadas de ferramenta (busca web, visitar site) numa única
         # requisição — isso passava de 35s com frequência, derrubando a
@@ -283,6 +282,15 @@ class GroqService:
 
     def perguntar(self, mensagem: str, callback: Callable[[str], None], caminho_imagem: str = None, usar_clock: bool = True, modo_continuo: bool = False):
         if not caminho_imagem:
+            if memoria:
+                try:
+                    resposta_memoria = memoria.tratar_comando(mensagem)
+                except Exception as e:
+                    self.logger.error(f"[Spica/Memoria] comando local falhou: {type(e).__name__}: {e}")
+                    resposta_memoria = None
+                if resposta_memoria:
+                    self._retornar(callback, resposta_memoria, usar_clock)
+                    return
             try:
                 from src.services.offline import executar_comando
                 resposta_local = executar_comando(mensagem)
